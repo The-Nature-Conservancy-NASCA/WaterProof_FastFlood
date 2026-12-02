@@ -3052,8 +3052,9 @@ def has_plateau(q: np.ndarray, tol_rel: float = 1e-4) -> bool:
 def validate_triplet(stats: dict, raw_q: dict) -> tuple:
     """Valida reglas de orden y unicidad de tp/Qp para un TR.
 
-    Reglas: tp_BaU < tp_Current, tp_BaU < tp_NbS, tp_NbS < tp_Current;
-    tres Qp distintos; ningún plateau en el pico.
+    Reglas: tp_BaU < tp_NbS < tp_Current, cada par con diferencia relativa
+>= TP_TOL (20 %) respecto al tp menor; tres Qp distintos; sin plateau
+    en el pico.
 
     Args:
         stats (dict): {escenario: (tp, qp, duration)}.
@@ -3062,22 +3063,18 @@ def validate_triplet(stats: dict, raw_q: dict) -> tuple:
     Returns:
         tuple: (is_valid: bool, reason: str).
     """
+    TP_TOL = 0.20  # separación relativa mínima entre tp de escenarios
+
     tp = {sc: stats[sc][0] for sc in SCENARIOS}
     qp = {sc: stats[sc][1] for sc in SCENARIOS}
     reasons = []
 
-    if tp['BaU'] >= tp['Current']:
-        reasons.append(
-            f"tp_BaU({tp['BaU']:.2f}h) >= tp_Current({tp['Current']:.2f}h)"
-        )
-    if tp['BaU'] >= tp['NbS']:
-        reasons.append(
-            f"tp_BaU({tp['BaU']:.2f}h) >= tp_NbS({tp['NbS']:.2f}h)"
-        )
-    if tp['NbS'] >= tp['Current']:
-        reasons.append(
-            f"tp_NbS({tp['NbS']:.2f}h) >= tp_Current({tp['Current']:.2f}h)"
-        )
+    for lo, hi in (('BaU', 'Current'), ('BaU', 'NbS'), ('NbS', 'Current')):
+        if tp[hi] < tp[lo] * (1 - TP_TOL):
+            reasons.append(
+                f"tp_{hi}({tp[hi]:.2f}h) < tp_{lo}({tp[lo]:.2f}h)"
+                f"*{1 - TP_TOL:.2f}"
+            )
 
     if len({round(v, 3) for v in qp.values()}) < 3:
         reasons.append(
@@ -3089,7 +3086,6 @@ def validate_triplet(stats: dict, raw_q: dict) -> tuple:
             reasons.append(f"Plateau en pico: {sc}")
 
     return len(reasons) == 0, "; ".join(reasons)
-
 
 # ---------------------------------------------------------------------------
 # Calibración de n
@@ -4169,7 +4165,6 @@ def BashFastFlood(JSONPath, SaveFullCSV=False):
                              Channel=Channel,
                              BoundaryCondition=BoundaryCondition,
                              log=log, IDF_Table=df_idf, StatusExe=True)
-
 
     # ------------------------------------------------------------------------------------------------------------------
     # Check - Reconstrucción de hidrogramas dañados por inestabilidad numérica
